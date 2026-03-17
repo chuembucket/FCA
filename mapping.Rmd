@@ -1,0 +1,69 @@
+---
+title: "FCA mapping"
+author: "Charlie Huemmler"
+date: "1/3/2026"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidycensus)
+library(sf)
+library(tidyverse)
+library(mapgl)
+library(mapview)
+# Set your Census API key (run once)
+
+
+```
+
+```{r}
+vars <- c(
+  total_pop = "B01003_001",
+  white_alone = "B02001_002",
+  over_65 = "B01001_020",  # male 65+
+  over_65_f = "B01001_044",# female 65+
+  poverty = "B17001_002",
+  owner_occ = "B25003_002"
+)
+
+phl_tracts <- get_acs(
+  geography = "tract",
+  state = "PA",
+  county = "Philadelphia",
+  variables = vars,
+  year = 2022,
+  survey = "acs5",
+  geometry = TRUE,
+  output = 'wide'
+)
+
+rcos <- read_sf("https://hub.arcgis.com/api/v3/datasets/efbff0359c3e43f190e8c35ce9fa71d6_0/downloads/data?format=geojson&spatialRefId=4326&where=1%3D1") %>% st_transform(4269)
+
+fca <- rcos %>% filter(organization_name == 'Fairmount Civic Association') %>% select(organization_name)
+
+fca_acs <- phl_tracts[fca, ]
+
+```
+
+```{r}
+mapview(fca)
+```
+
+
+```{r}
+mapboxgl_view(fca_acs)
+```
+
+```{r}
+ggplot(fca_acs)+
+  geom_sf(aes(fill = owner_occE))
+
+#"total_popE"   "total_popM"   "white_aloneE""white_aloneM" "over_65E"     "over_65M"     "over_65_fE"   "over_65_fM"  "povertyE"     "povertyM"     "owner_occE"   "owner_occM"   "geometry"    
+```
+
+```{r}
+
+```
+
