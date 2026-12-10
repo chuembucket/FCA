@@ -1,0 +1,135 @@
+library(tigris)
+library(leaflet)
+library(tidycensus)
+library(tidyverse)
+
+census_api_key("746ea8916547306ae2abf2aafe059e1a1b70b98a", install = T)
+
+# Define variables we want
+vars <- c(
+  population = "B01003_001",           # Total population
+  bike_commuters = "B08301_018",       # Bicycle commuters
+  walk_commuters = "B08301_019",       # Walking commuters
+  transit_commuters = "B08301_010",    # Public transit commuters
+  total_households = "B25044_001",     # Total households
+  owner_no_car = "B25044_003",         # Owner-occupied; No vehicles
+  renter_no_car = "B25044_010"         # Renter-occupied; No vehicles
+)
+
+# Get block group data with geometry
+bg_data <- get_acs(
+  geography = "block group",
+  variables = vars,
+  state = "PA",
+  county = "Philadelphia",
+  year = 2022,
+  geometry = TRUE,
+  output = "wide"
+)
+
+# Calculate commute shares and household stats
+bg_data <- bg_data %>%
+  mutate(
+    bike_share = (bike_commutersE / populationE) * 100,
+    walk_share = (walk_commutersE / populationE) * 100,
+    transit_share = (transit_commutersE / populationE) * 100,
+    no_car_households = owner_no_carE + renter_no_carE,
+    pct_no_car = (no_car_households / total_householdsE) * 100,
+    # Handle any division by zero or NA cases
+    bike_share = ifelse(is.na(bike_share), 0, bike_share),
+    walk_share = ifelse(is.na(walk_share), 0, walk_share),
+    transit_share = ifelse(is.na(transit_share), 0, transit_share),
+    no_car_households = ifelse(is.na(no_car_households), 0, no_car_households),
+    pct_no_car = ifelse(is.na(pct_no_car) | is.infinite(pct_no_car), 
+                        0, pct_no_car),
+    wb_share = bike_share + walk_share,
+    wbt_share = bike_share + walk_share + transit_share
+  )
+
+# Create color palette for walk, bike, and transit share
+pal <- colorNumeric(
+  palette = "viridis",
+  domain = bg_data$wbt_share
+)
+
+# Create leaflet map
+leaflet(bg_data) %>%
+  addTiles() %>%
+  addPolygons(
+    weight = 1,
+    opacity = 1,
+    color = "black",
+    fillOpacity = 0.7,
+    fillColor = ~pal(wbt_share),
+    popup = ~paste(
+      NAME,
+      "
+Population:", populationE,
+      "
+Bicycle Commuters:", bike_commutersE, 
+      "(" , round(bike_share, 1), "%)",
+      "
+Walking Commuters:", walk_commutersE, 
+      "(", round(walk_share, 1), "%)",
+      "
+Transit Commuters:", transit_commutersE, 
+      "(", round(transit_share, 1), "%)",
+      "
+Walk + Bike + Transit:", round(wbt_share, 1), "%",
+      "
+
+Households without cars:", no_car_households
+    ),
+    highlightOptions = highlightOptions(
+      weight = 2,
+      color = "white",
+      fillOpacity = 0.9,
+      bringToFront = TRUE
+    )
+  ) %>%
+  # Add a legend
+  addLegend(
+    position = "bottomright",
+    pal = pal,
+    values = ~wbt_share,
+    title = "Walk, Bike, Transit Share (%)",
+    opacity = 0.7
+  )
+
+
+pal <- colorNumeric(
+  palette = "viridis",
+  domain = bg_data$pct_no_car
+)
+
+# Create leaflet map
+leaflet(bg_data) %>%
+  addTiles() %>%
+  addPolygons(
+    weight = 1,
+    opacity = 1,
+    color = "black",
+    fillOpacity = 0.7,
+    fillColor = ~pal(pct_no_car),
+    popup = ~paste(
+      NAME,
+      "Total Households:", total_householdsE,
+      "Households without cars:", no_car_households,
+      "% without cars:", round(pct_no_car, 1), "%"
+    ),
+    highlightOptions = highlightOptions(
+      weight = 2,
+      color = "white",
+      fillOpacity = 0.9,
+      bringToFront = TRUE
+    )
+  ) %>%
+  # Add a legend
+  addLegend(
+    position = "bottomright",
+    pal = pal,
+    values = ~pct_no_car,
+    title = "% Households without a car",
+    opacity = 0.7
+  )
+
